@@ -1,9 +1,11 @@
 import { lstat, readFile, readlink } from "node:fs/promises";
-import { basename, join, posix } from "node:path";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { problemOf } from "./problem.mjs";
 
 export const limits = { fileBytes: 200_000, changeBytes: 1_400_000, files: 300, projectFiles: 20, skipped: 300, pathLength: 500 };
 export const untrackedHintText = "Files that git does not track were not sent. Add them with git add to have them reviewed.";
+export const oldBaseHintText =
+  "The base branch on this computer may be older than the base of the request, so the review may cover more than the request. Run git fetch before the next review.";
 
 const secretNamePatterns = [
   /^\.env$/i,
@@ -28,6 +30,14 @@ const secretNamePatterns = [
   /\.tfvars(\.json)?$/i,
   /\.tfstate(\.backup)?$/i,
   /^secrets?\.(ya?ml|json)$/i,
+  /\.env$/i,
+  /^\.pypirc$/i,
+  /^\.htpasswd$/i,
+  /^\.dockercfg$/i,
+  /^kubeconfig$/i,
+  /\.kubeconfig$/i,
+  /service[-_]?account.*\.json$/i,
+  /\.kdbx$/i,
 ];
 const secretPathPatterns = [/(^|\/)\.aws\/credentials$/i, /(^|\/)\.docker\/config\.json$/i];
 const codeFileEndings = [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts"];
@@ -40,6 +50,10 @@ const skippedNamedInAProblem = 10;
 const cutPathEnding = "...";
 const gitEscapes = { "\x07": "\\a", "\b": "\\b", "\t": "\\t", "\n": "\\n", "\v": "\\v", "\f": "\\f", "\r": "\\r", '"': '\\"', "\\": "\\\\" };
 const charactersGitQuotes = /[\x00-\x1f"\\\x7f]/;
+const lastPartOfAnAddress = /([^/:]+?)(?:\.git)?\/*$/;
+const overTheFileLimit = "over 200 KB";
+const untrackedReason = "not tracked by git";
+const commitName = /^[0-9a-f]{40}([0-9a-f]{24})?$/i;
 
 export function isSecretFile(path) {
   const name = path.split("/").at(-1) ?? path;
@@ -91,12 +105,15 @@ export async function defaultBranchOf(top, run) {
   return "main";
 }
 
-export async function collectChange({ top, baseName, pullRequest, run }) {
-  const baseRefs = baseName.startsWith("-") ? [] : await baseRefsOf(top, baseName, run);
+export async function collectChange({ top, baseName, pullRequest, baseCommit = "", run }) {
+  const headRef = await headRefOf(top, run);
+  const foundRefs = baseName.startsWith("-") ? [] : await baseRefsOf(top, baseName, run);
+  const baseRefs = comparedRefsOf(foundRefs, baseName, headRef);
   if (baseRefs.length === 0) {
     return problemOf("BASE_NOT_FOUND", `The base branch ${baseName} was not found. Give a base, like /orbit-crew:saher main.`);
   }
-  const mergeBase = await nearestMergeBaseOf(top, baseRefs, run);
+  const requestBase = await requestBaseOf(top, baseCommit, run);
+  const mergeBase = await nearestMergeBaseOf(top, [...baseRefs, ...requestBase.refs], run);
   if (mergeBase === undefined) {
     return problemOf(
       "BASE_NOT_FOUND",
@@ -138,14 +155,13 @@ export async function collectChange({ top, baseName, pullRequest, run }) {
       );
     }
   }
-  skipped.push(...untracked.map((path) => skippedFileOf(path, "not tracked by git")));
+  skipped.push(...untracked.map((path) => skippedFileOf(path, untrackedReason)));
   if (files.length === 0) {
     return problemOf("NOTHING_TO_SEND", nothingToSendText(skipped));
   }
-  const headRef = await headRefOf(top, run);
   const { title, description } = await titleAndDescriptionOf(top, mergeBase, headRef, pullRequest, run);
   const change = {
-    repository: repositoryNameOf(top),
+    repository: await projectNameOf(top, run),
     baseRef: baseName.slice(0, refLength),
     headRef,
     title: title.slice(0, titleLength),
@@ -161,7 +177,13 @@ export async function collectChange({ top, baseName, pullRequest, run }) {
       `The change is ${megaBytesOf(bytes)} MB. The limit is ${megaBytesOf(limits.changeBytes)} MB. Review a smaller part, or give a nearer base.`,
     );
   }
-  return { ok: true, change };
+  return {
+    ok: true,
+    change,
+    skippedNotListed: skipped.length - change.skipped.length,
+    untrackedSkipped: untracked.length > 0,
+    baseMayBeOld: requestBase.unknown && (await holdsEveryRefOf(top, baseRefs, run)),
+  };
 }
 
 async function sentFileOf(top, mergeBase, { code, path, previousPath }, run) {
@@ -173,7 +195,7 @@ async function sentFileOf(top, mergeBase, { code, path, previousPath }, run) {
   if (path.length > limits.pathLength || (oldPath !== null && oldPath.length > limits.pathLength)) {
     return skipOf(path, "path too long");
   }
-  const read = status === "removed" ? { text: null } : await fileTextOf(top, path);
+  const read = status === "removed" ? { text: null } : await fileTextOf(top, path, run);
   if ("problem" in read) {
     return read;
   }
@@ -187,23 +209,26 @@ async function sentFileOf(top, mergeBase, { code, path, previousPath }, run) {
   if ("binary" in diff) {
     return skipOf(path, "binary file");
   }
-  if (Buffer.byteLength(diff.diff, "utf8") > limits.fileBytes) {
-    return skipOf(path, "over 200 KB");
+  if ("tooBig" in diff || Buffer.byteLength(diff.diff, "utf8") > limits.fileBytes) {
+    return skipOf(path, overTheFileLimit);
   }
   return { file: { path, status, previousPath: oldPath, text: read.text, diff: diff.diff } };
 }
 
-async function fileTextOf(top, path) {
+async function fileTextOf(top, path, run) {
   const fullPath = join(top, path);
   const info = await lstat(fullPath).catch(() => undefined);
-  if (info === undefined || info.isDirectory()) {
+  if (info === undefined) {
+    return textInGitOf(top, path, run);
+  }
+  if (info.isDirectory()) {
     return { text: "" };
   }
   if (!info.isFile() && !info.isSymbolicLink()) {
     return fileNotReadOf(path, "it is not a regular file");
   }
   if (info.isFile() && info.size > limits.fileBytes) {
-    return { reason: "over 200 KB" };
+    return { reason: overTheFileLimit };
   }
   try {
     return info.isSymbolicLink() ? { text: await readlink(fullPath) } : textOrReasonOf(await readFile(fullPath));
@@ -212,7 +237,18 @@ async function fileTextOf(top, path) {
   }
 }
 
+async function textInGitOf(top, path, run) {
+  const answer = await gitAnswerOf(top, ["show", `:0:${path}`], run);
+  if (answer.tooBig === true) {
+    return { reason: overTheFileLimit };
+  }
+  return answer.ok ? textOrReasonOf(Buffer.from(answer.stdout, "utf8")) : { text: "" };
+}
+
 function textOrReasonOf(bytes) {
+  if (bytes.length > limits.fileBytes) {
+    return { reason: overTheFileLimit };
+  }
   return bytes.subarray(0, bytesCheckedForBinary).includes(0) ? { reason: "binary file" } : { text: bytes.toString("utf8") };
 }
 
@@ -222,7 +258,11 @@ function fileNotReadOf(path, reason) {
 
 async function diffOf(top, mergeBase, paths, run) {
   const args = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", mergeBase, "--", ...paths];
-  const read = await gitStrictOutput(top, args, run);
+  const answer = await gitAnswerOf(top, args, run);
+  if (answer.tooBig === true) {
+    return { tooBig: true };
+  }
+  const read = strictOutputOf(answer);
   if ("problem" in read) {
     return read;
   }
@@ -346,10 +386,46 @@ async function smallTextOf(fullPath) {
   return readFile(fullPath, "utf8");
 }
 
+async function projectNameOf(top, run) {
+  const origin = ((await gitOutput(top, ["remote", "get-url", "origin"], run)) ?? "").trim();
+  const named = lastPartOfAnAddress.exec(origin)?.[1];
+  if (named !== undefined) {
+    return repositoryNameOf(named);
+  }
+  const common = ((await gitOutput(top, ["rev-parse", "--git-common-dir"], run)) ?? "").trim();
+  const gitFolder = common === "" ? "" : resolve(top, common);
+  return repositoryNameOf(basename(gitFolder) === ".git" ? dirname(gitFolder) : top);
+}
+
+function comparedRefsOf(baseRefs, baseName, headRef) {
+  const remoteRef = `origin/${baseName}`;
+  return headRef === baseName && baseRefs.includes(remoteRef) ? [remoteRef] : baseRefs;
+}
+
+async function requestBaseOf(top, baseCommit, run) {
+  if (!commitName.test(baseCommit)) {
+    return { refs: [], unknown: false };
+  }
+  return (await isCommitOf(top, baseCommit, run)) ? { refs: [baseCommit], unknown: false } : { refs: [], unknown: true };
+}
+
+async function holdsEveryRefOf(top, refs, run) {
+  for (const ref of refs) {
+    if (!(await isAncestorOf(top, ref, "HEAD", run))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function isCommitOf(top, ref, run) {
+  return (await gitOutput(top, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], run)) !== undefined;
+}
+
 async function baseRefsOf(top, baseName, run) {
   const found = [];
   for (const ref of [`origin/${baseName}`, baseName]) {
-    if ((await gitOutput(top, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], run)) !== undefined) {
+    if (await isCommitOf(top, ref, run)) {
       found.push(ref);
     }
   }
@@ -371,13 +447,20 @@ async function isAncestorOf(top, older, newer, run) {
   return (await gitOutput(top, ["merge-base", "--is-ancestor", older, newer], run)) !== undefined;
 }
 
+function gitAnswerOf(top, args, run) {
+  return run("git", ["--literal-pathspecs", "-c", "core.quotepath=off", ...args], { cwd: top });
+}
+
 async function gitOutput(top, args, run) {
-  const answer = await run("git", ["--literal-pathspecs", "-c", "core.quotepath=off", ...args], { cwd: top });
+  const answer = await gitAnswerOf(top, args, run);
   return answer.ok ? answer.stdout : undefined;
 }
 
 async function gitStrictOutput(top, args, run) {
-  const answer = await run("git", ["--literal-pathspecs", "-c", "core.quotepath=off", ...args], { cwd: top });
+  return strictOutputOf(await gitAnswerOf(top, args, run));
+}
+
+function strictOutputOf(answer) {
   if (answer.ok) {
     return { stdout: answer.stdout };
   }
@@ -407,7 +490,7 @@ function nothingToSendText(skipped) {
     .map(({ path, reason }) => `${path}: ${reason}`)
     .join(", ");
   const more = skipped.length > skippedNamedInAProblem ? `, and ${skipped.length - skippedNamedInAProblem} more` : "";
-  const hint = skipped.some(({ reason }) => reason === "not tracked by git") ? ` ${untrackedHintText}` : "";
+  const hint = skipped.some(({ reason }) => reason === untrackedReason) ? ` ${untrackedHintText}` : "";
   return `Every changed file was skipped, so nothing was sent: ${named}${more}.${hint}`;
 }
 

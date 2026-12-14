@@ -6,7 +6,9 @@ const scpRemote = /^[^\s@/]+@([^:/\s]+):/;
 const scpPath = /^(?:[^\s@/]+@)?[^\s:/]+:(?!\/\/)(.+)$/;
 const safeAddress = /^https:\/\/[A-Za-z0-9._~:/%+-]+$/;
 const mergeRequestPart = "/-/merge_requests/";
-const ghFields = "number,url,state,baseRefName,title,body,headRefName,headRefOid,headRepository,headRepositoryOwner";
+const safeHost = /^[a-z0-9][a-z0-9.-]*$/;
+const toolsAskedAboutAHost = ["glab", "gh"];
+const ghFields = "number,url,state,baseRefName,baseRefOid,title,body,headRefName,headRefOid,headRepository,headRepositoryOwner";
 const pullPart = "/pull/";
 
 export async function findPullRequest(input) {
@@ -28,7 +30,21 @@ export async function isRequestOfFolder(folder, pullRequest, run) {
     .split("\n")
     .map((line) => repositoryPathOfRemote(line.trim().split(/\s+/).slice(1).join(" ")))
     .filter((path) => path !== "");
-  return pullRequest.repositories.some((repository) => remotes.includes(repository));
+  if (pullRequest.repositories.some((repository) => remotes.includes(repository))) {
+    return true;
+  }
+  const source = await sourceProjectPathOf(folder, pullRequest.sourceProject, run);
+  return source !== undefined && remotes.includes(source);
+}
+
+async function sourceProjectPathOf(folder, sourceProject, run) {
+  if (sourceProject === undefined) {
+    return undefined;
+  }
+  const args = ["api", `projects/${sourceProject.id}`, "--hostname", sourceProject.host];
+  const answer = await run("glab", args, { cwd: folder });
+  const value = answer.ok ? parsedJson(answer.stdout) : undefined;
+  return isObject(value) && isText(value.path_with_namespace) ? normalRepositoryPath(value.path_with_namespace) : undefined;
 }
 
 function repositoryPathOfRemote(remote) {
@@ -98,6 +114,16 @@ async function toolOfRemote(folder, run) {
   if (host === "gitlab.com" || host.startsWith("gitlab.")) {
     return "glab";
   }
+  return safeHost.test(host) ? toolThatKnowsOf(host, folder, run) : undefined;
+}
+
+async function toolThatKnowsOf(host, folder, run) {
+  for (const tool of toolsAskedAboutAHost) {
+    const answer = await run(tool, ["auth", "status", "--hostname", host], { cwd: folder });
+    if (answer.ok) {
+      return tool;
+    }
+  }
   return undefined;
 }
 
@@ -129,6 +155,7 @@ function fromGh(value) {
     open: value.state === "OPEN",
     repositories: [repositoryPathOfAddress(value.url.slice(0, pullStart)), ...headRepositoryOf(value)],
     baseRef: value.baseRefName,
+    baseCommit: textOf(value.baseRefOid),
     headRef: textOf(value.headRefName),
     headCommit: textOf(value.headRefOid),
     title: textOf(value.title),
@@ -152,11 +179,18 @@ function fromGlab(value) {
     repositories: [repositoryPathOfAddress(value.web_url.slice(0, projectEnd))],
     project: value.web_url.slice(0, projectEnd),
     baseRef: value.target_branch,
+    baseCommit: isObject(value.diff_refs) ? textOf(value.diff_refs.base_sha) : "",
     headRef: textOf(value.source_branch),
     headCommit: textOf(value.sha),
     title: textOf(value.title),
     body: textOf(value.description),
+    ...sourceProjectOf(value),
   };
+}
+
+function sourceProjectOf(value) {
+  const { source_project_id: source, target_project_id: target } = value;
+  return isNumber(source) && source !== target ? { sourceProject: { host: new URL(value.web_url).host, id: source } } : {};
 }
 
 function headRepositoryOf(value) {

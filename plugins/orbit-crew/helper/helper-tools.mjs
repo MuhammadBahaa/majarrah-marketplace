@@ -8,6 +8,7 @@ import {
   headCommitOf,
   localBranchOf,
   matchesPullRequestOf,
+  oldBaseHintText,
   repositoryTopOf,
   untrackedHintText,
 } from "./collect-change.mjs";
@@ -19,6 +20,7 @@ export const defaultSaherUrl = "https://saher.majarrahnexus.io/mcp";
 export const defaultRequestUrl = "https://token-generator.majarrahnexus.io/request/saher";
 
 const localHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const oldestNodeMajor = 20;
 
 export const toolList = [
   {
@@ -75,6 +77,7 @@ export function createHelperTools({
   fetchImpl = globalThis.fetch,
   openUrl = openInBrowser,
   readTokenFile = readDefaultTokenFile,
+  nodeVersion = process.versions.node,
 } = {}) {
   const requestUrl = requestUrlOf(env.SAHER_REQUEST_URL);
 
@@ -127,7 +130,8 @@ export function createHelperTools({
       return problemAnswer(refusal);
     }
     const base = optionalText(input.base) ?? pullRequest?.baseRef ?? (await defaultBranchOf(top, run));
-    const collected = await collectChange({ top, baseName: base, pullRequest, run });
+    const baseCommit = base === pullRequest?.baseRef ? pullRequest.baseCommit : "";
+    const collected = await collectChange({ top, baseName: base, pullRequest, baseCommit, run });
     if (!collected.ok) {
       return problemAnswer(collected.problem);
     }
@@ -139,11 +143,9 @@ export function createHelperTools({
       return { isError: true, payload: called.answer };
     }
     const { files, skipped } = collected.change;
-    const matches =
-      pullRequest !== undefined
-        ? { matchesPullRequest: base === pullRequest.baseRef && (await matchesPullRequestOf(top, pullRequest, run)) }
-        : {};
-    const untracked = skipped.some(({ reason }) => reason === "not tracked by git");
+    const { skippedNotListed, untrackedSkipped, baseMayBeOld } = collected;
+    const sameAsRequest = base === pullRequest?.baseRef && !baseMayBeOld && (await matchesPullRequestOf(top, pullRequest, run));
+    const hints = [...(untrackedSkipped ? [untrackedHintText] : []), ...(baseMayBeOld ? [oldBaseHintText] : [])];
     return {
       isError: false,
       payload: {
@@ -151,9 +153,10 @@ export function createHelperTools({
         base,
         filesSent: files.length,
         skipped,
+        ...(skippedNotListed > 0 ? { skippedNotListed } : {}),
         pullRequest: pullRequest === undefined ? null : linkFactsOf(pullRequest),
-        ...matches,
-        ...(untracked ? { hint: untrackedHintText } : {}),
+        ...(pullRequest === undefined ? {} : { matchesPullRequest: sameAsRequest }),
+        ...(hints.length > 0 ? { hint: hints.join(" ") } : {}),
       },
     };
   }
@@ -188,6 +191,12 @@ export function createHelperTools({
   return {
     list: () => toolList,
     call: async (name, input) => {
+      if (majorOf(nodeVersion) < oldestNodeMajor) {
+        return problemAnswer({
+          code: "NODE_TOO_OLD",
+          message: `The helper needs Node.js ${oldestNodeMajor} or newer, and this computer runs Node.js ${nodeVersion}. Install a newer Node.js, then start Claude Code again.`,
+        });
+      }
       const handler = handlers.get(name);
       if (handler === undefined) {
         return problemAnswer({ code: "UNKNOWN_TOOL", message: `The helper has no tool named ${String(name)}.` });
@@ -216,6 +225,10 @@ async function linkRefusalOf(top, pullRequest, run) {
     code: "WRONG_BRANCH",
     message: `The link is for the branch ${pullRequest.headRef}, but this folder is on ${localBranch}. Switch to ${pullRequest.headRef} first, or start the review without the link.`,
   };
+}
+
+function majorOf(version) {
+  return Number.parseInt(String(version).split(".")[0], 10);
 }
 
 async function folderExists(folder) {

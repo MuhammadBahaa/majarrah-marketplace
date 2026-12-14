@@ -7,6 +7,9 @@
   "homepage": "https://github.com/MuhammadBahaa/majarrah-marketplace",
   "license": "MIT",
   "keywords": ["orbit-crew", "saher", "code-review", "pull-request", "merge-request", "git"],
+  "network": {
+    "hosts": ["saher.majarrahnexus.io", "token-generator.majarrahnexus.io", "github.com", "api.github.com", "gitlab.com"]
+  },
   "userConfig": {
     "saher_access_token": {
       "type": "string",

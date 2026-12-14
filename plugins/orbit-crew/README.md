@@ -14,12 +14,18 @@ This plugin works in Claude Code only. See [Other agents](#other-agents).
 
 ## State
 
-| Point | State |
-| --- | --- |
-| The Saher server | Live at `https://saher.majarrahnexus.io` |
-| A review of a change through the helper of this plugin | Not tried yet with the live server |
-| The token from "Configure options" reaching the helper | Works: tried on 13 December 2026, and the live Saher took the token |
-| Install from the marketplace | Not tried yet |
+Each row is one case that was tried, or must be tried, by hand. The automatic tests of the helper are not in this table.
+
+| Case | Expected result | Real result | Date |
+| --- | --- | --- | --- |
+| The Saher server is reached at `https://saher.majarrahnexus.io` | It answers | It answers | 14 December 2026 |
+| The token from "Configure options" reaches the helper | The live Saher takes the token | The live Saher took the token | 13 December 2026 |
+| A review of a GitHub pull request through the helper, with the live server | A report in about 5 minutes | Not tried yet | Not tried yet |
+| A review of a GitLab merge request through the helper, with the live server | A report in about 5 minutes | Not tried yet | Not tried yet |
+| The user asks in their own words, like "ask Saher to review my branch" | Claude starts this skill | Not tried yet | Not tried yet |
+| The review of a pull request ends | Claude asks before it posts, and posts only on a yes | Not tried yet | Not tried yet |
+| A new install with no token set | The tools answer `NO_TOKEN` with the link of the request page | Not tried yet | Not tried yet |
+| Install from the marketplace | `/plugin install orbit-crew@majarrah-marketplace` works | Not tried yet | Not tried yet |
 
 ## What you need
 
@@ -28,7 +34,7 @@ This plugin works in Claude Code only. See [Other agents](#other-agents).
 | A Saher token | Request one at https://token-generator.majarrahnexus.io/request/saher. It starts with `mjt1`. Keep it like a password. |
 | Node.js 20 or newer | https://nodejs.org. The helper of the plugin runs with it on your computer. |
 | git | Your project must be a git repository. |
-| `gh` or `glab` (you can do without them) | Only to find the pull request or merge request of your branch, and to post the report there when you say yes |
+| `gh` or `glab` (you can do without them) | Only to find the pull request or merge request of your branch, and to post the report there when you say yes. For a git host with its own name, like your company's GitLab, sign in to that host with `glab` or `gh` first. |
 
 ## Install
 
@@ -103,7 +109,10 @@ You can also ask in your own words, for example "ask Saher to review my branch".
 | --- | --- |
 | Time | About 5 minutes for one review. More when other reviews wait before yours. |
 | What is sent | The diff from the base, the full text of the changed files, the nearest `package.json` files, the names of the two branches, a title, and a description. Edits that you did not commit count. |
-| What is not sent | Files that look secret (`.env` and `.envrc` files, keys, `.npmrc`, `.netrc`, `credentials.json`, Terraform variables and state, `secrets.yml`, and the like), binary files, files over 200 KB, files with a path over 500 characters, and files that git does not track. The report lists them under "not reviewed". |
+| What is not sent | Files that look secret (`.env` and `.envrc` files, files that end in `.env`, keys, `.npmrc`, `.netrc`, `.pypirc`, `.htpasswd`, `kubeconfig`, `credentials.json`, service account files, Terraform variables and state, `secrets.yml`, and the like), binary files, files over 200 KB, files with a path over 500 characters, and files that git does not track. The report lists them under "not reviewed". |
+| Secret files | The helper knows a secret file by its name and path only. It does not look inside a file. A secret inside a normal file is sent, so check your change first. |
+| An old base | The helper does not run `git fetch`. When the base branch on your computer may be older than the base of the request, it says so. Run `git fetch` before the review. |
+| The base branch itself | On the base branch itself, Saher reviews the commits that you did not push, and your edits. |
 | Size of one change | Up to 300 files and 1.4 MB. For a bigger change, give a nearer base. |
 | What comes back | A verdict, a summary, the findings with file and line, and what was not reviewed |
 | Posting | When a pull request or merge request was found, Claude asks if it should post the report there. It posts only on your yes, with `gh` or `glab`. |
@@ -119,7 +128,9 @@ The report is data. A change can hold text that tries to give orders to an AI. C
 | The change (see "What is sent") | To the Saher server |
 | Your Saher token | To the Saher server, with each call, as a bearer token |
 
-Nothing goes to GitHub or GitLab, unless you say yes to posting the report.
+No part of your change goes to GitHub or GitLab, unless you say yes to posting the report. `gh` and `glab` only read the pull request or merge request of your branch from your git host.
+
+The manifest names the hosts that the plugin reaches: the Saher server, the request page for a token, `github.com`, `api.github.com`, and `gitlab.com`. A git host with its own name cannot be in that list, because the plugin does not know it before you use it.
 
 ## Privacy
 
@@ -133,10 +144,12 @@ A crew member needs its server entry in this plugin. This version ships the serv
 
 | Path | Purpose |
 | --- | --- |
-| `.claude-plugin/plugin.json` | The name of the plugin and the one value it asks for |
+| `.claude-plugin/plugin.json` | The name of the plugin, the one value it asks for, and the hosts it reaches |
+| `.claude-plugin/icon.png` | The icon of the plugin |
 | `.mcp.json` | Starts the helper with Node.js, with the token in its environment |
 | `helper/` | The helper: a small MCP server on your computer. It collects the change with git, calls Saher, and opens the request page. |
 | `skills/saher/SKILL.md` | How Claude starts a review, waits for it, shows the report, and posts it on your yes |
+| `skills/saher/problems.md` | What Claude does for each problem code |
 
 ## License
 

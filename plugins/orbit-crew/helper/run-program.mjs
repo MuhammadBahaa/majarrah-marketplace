@@ -4,6 +4,7 @@ const tenMegaBytes = 10 * 1024 * 1024;
 const oneMinuteMs = 60_000;
 const quietSettings = { GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", GIT_PAGER: "cat", PAGER: "cat", GH_PROMPT_DISABLED: "1", NO_COLOR: "1" };
 const hiddenNames = ["SAHER_TOKEN", "CLAUDE_PLUGIN_OPTION_SAHER_ACCESS_TOKEN"];
+const outputTooBigCode = "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
 
 export function runProgram(program, args, { cwd } = {}) {
   return new Promise((resolve) => {
@@ -16,7 +17,13 @@ export function runProgram(program, args, { cwd } = {}) {
           resolve({ ok: true, stdout, stderr });
           return;
         }
-        resolve({ ok: false, missing: error.code === "ENOENT", stdout: stdout ?? "", stderr: stderr ?? "" });
+        resolve({
+          ok: false,
+          missing: error.code === "ENOENT",
+          tooBig: error.code === outputTooBigCode,
+          stdout: stdout ?? "",
+          stderr: stderr ?? "",
+        });
       },
     );
   });

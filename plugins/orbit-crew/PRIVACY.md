@@ -9,7 +9,7 @@ Today the crew has one member, Saher, the code reviewer. When you ask Saher for 
 | Thing | Why |
 | --- | --- |
 | The git history and the files of your project | To make the diff from the base branch |
-| `gh` or `glab`, when you have them | To find the pull request or merge request of your branch, and to post the report when you say yes |
+| `gh` or `glab`, when you have them | To find the pull request or merge request of your branch on your git host, and to post the report when you say yes |
 | `~/.config/orbit-crew/saher-token`, when it exists | To read your token, when Claude Code does not give it |
 
 The helper does not pass your Saher token to git, gh, glab, or the browser.
@@ -23,6 +23,8 @@ The helper does not pass your Saher token to git, gh, glab, or the browser.
 | Your Saher token | To check that you may use Saher, and to count your limits |
 
 The helper does not send files that look secret (`.env` files, keys, Terraform variables and state, and the like), binary files, files over 200 KB, files with a path over 500 characters, or files that git does not track.
+
+The helper knows a secret file by its name and path only. It does not look inside a file. A secret that is written inside a normal file is sent with that file, so check your change before you ask for a review.
 
 ## What the server does with it
 
