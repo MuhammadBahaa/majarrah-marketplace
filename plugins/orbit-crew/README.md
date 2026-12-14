@@ -4,30 +4,37 @@ The Orbit Crew is a group of agents from Majarrah Nexus. They work on the Majarr
 
 | Crew member | Job | Command |
 | --- | --- | --- |
-| Saher | Code reviewer. Reviews a GitHub pull request and gives a report. | `/orbit-crew:saher <address of a pull request>` |
+| Saher | Code reviewer. Reviews the change of your branch, in any git repository, and gives a report. | `/orbit-crew:saher` |
 
 More crew members will join this plugin later. Each one gets its own command.
 
-The plugin code is free (MIT). The server is not open to everyone. You need an access token from Majarrah Nexus, and a GitHub token of your own. Each review costs the owner of the server money, so each access token has a limit for one day.
+The plugin code is free (MIT). The server is not open to everyone. You need a Saher token from Majarrah Nexus. You need no GitHub token. Each review costs the owner of the server money, so each token has a limit for one day.
 
 This plugin works in Claude Code only. See [Other agents](#other-agents).
 
 ## State
 
-| Point | State |
-| --- | --- |
-| The Saher server | Live at `https://saher.majarrahnexus.io` |
-| A real review through the server entry of this plugin | Done on 2026-11-24, with a real access token and a real GitHub token, by a test command that makes the same calls as the plugin |
-| Install from the marketplace | Not tried yet |
-| The `/plugin` menu, "Configure options" | Not tried yet |
-| The command `/orbit-crew:saher` inside Claude Code | Not tried yet with the live server |
+Each row is one case that was tried, or must be tried, by hand. The automatic tests of the helper are not in this table.
+
+| Case | Expected result | Real result | Date |
+| --- | --- | --- | --- |
+| The Saher server is reached at `https://saher.majarrahnexus.io` | It answers | It answers | 14 December 2026 |
+| The token from "Configure options" reaches the helper | The live Saher takes the token | The live Saher took the token | 13 December 2026 |
+| A review of a GitHub pull request through the helper, with the live server | A report in about 5 minutes | Not tried yet | Not tried yet |
+| A review of a GitLab merge request through the helper, with the live server | A report in about 5 minutes | Not tried yet | Not tried yet |
+| The user asks in their own words, like "ask Saher to review my branch" | Claude starts this skill | Not tried yet | Not tried yet |
+| The review of a pull request ends | Claude asks before it posts, and posts only on a yes | Not tried yet | Not tried yet |
+| A new install with no token set | The tools answer `NO_TOKEN` with the link of the request page | Not tried yet | Not tried yet |
+| Install from the marketplace | `/plugin install orbit-crew@majarrah-marketplace` works | Not tried yet | Not tried yet |
 
 ## What you need
 
 | Thing | Where it comes from |
 | --- | --- |
-| A Majarrah access token for Saher | Majarrah Nexus makes one for you. It starts with `mjt1`. Keep it like a password. |
-| A GitHub token of your own | GitHub, Settings, Developer settings, Fine-grained tokens. Give it read access only ("Contents" and "Pull requests"), and only to the repositories you want reviewed. |
+| A Saher token | Request one at https://token-generator.majarrahnexus.io/request/saher. It starts with `mjt1`. Keep it like a password. |
+| Node.js 20 or newer | https://nodejs.org. The helper of the plugin runs with it on your computer. |
+| git | Your project must be a git repository. |
+| `gh` or `glab` (you can do without them) | Only to find the pull request or merge request of your branch, and to post the report there when you say yes. For a git host with its own name, like your company's GitLab, sign in to that host with `glab` or `gh` first. |
 
 ## Install
 
@@ -39,26 +46,24 @@ claude plugin marketplace add MuhammadBahaa/majarrah-marketplace
 /plugin install orbit-crew@majarrah-marketplace
 ```
 
-## Give the two values
+## Give the Saher token
 
-Claude Code needs the two tokens before it can reach the server. It saves them in the secure store of your system. Until they are set, the server `saher` is missing from the list of MCP servers.
+The helper needs your Saher token before it can reach Saher. Never paste a token into the chat.
 
-Never paste a token into the chat.
+No token yet? Ask Claude to get you a Saher token. The plugin opens the request page in your browser.
 
-| Way | State |
+| Way | How |
 | --- | --- |
-| The `/plugin` menu: pick `orbit-crew`, then "Configure options" | Not tried yet. The Claude Code docs say the menu has this entry for a plugin that asks for values. |
-| The `claude plugin configure` command, see the steps below | Not tried yet with this plugin from the marketplace |
+| The `/plugin` menu | Pick `orbit-crew`, then "Configure options". Enter the token. Claude Code keeps it in the secure store of your system. |
+| The `claude plugin configure` command | See the steps below. |
+| A token file | Use it only when the two ways above do not reach the helper. See the steps below. |
 
-To save the values with the command:
+To save the token with the command:
 
 1. Write a file `values.json` that only you can read (`chmod 600 values.json`):
 
    ```json
-   {
-     "saher_access_token": "<your Majarrah access token>",
-     "github_token": "<your GitHub token>"
-   }
+   { "saher_access_token": "<your Saher token>" }
    ```
 
 2. Give the file to Claude Code, then delete it:
@@ -73,59 +78,78 @@ To save the values with the command:
 
 3. Start Claude Code again.
 
-`claude plugin list` shows the plugin id. After an install from this marketplace it should be `orbit-crew@majarrah-marketplace` (not tried yet).
-
-To check the connection at no cost:
+To use a token file, run this in your own terminal. It waits for you to paste the token, and does not show it:
 
 ```bash
-claude mcp get plugin:orbit-crew:saher
+mkdir -p ~/.config/orbit-crew && read -rs SAHER_TOKEN_INPUT && (umask 077; printf '%s\n' "$SAHER_TOKEN_INPUT" > ~/.config/orbit-crew/saher-token); unset SAHER_TOKEN_INPUT
 ```
 
-It should say `Connected` when the access token is right. Not tried yet with this plugin from the marketplace.
+The helper looks for the token in this order: the value from "Configure options", then the file `~/.config/orbit-crew/saher-token`.
 
 ## Use
 
+In the folder of your project:
+
 ```
+/orbit-crew:saher
+/orbit-crew:saher main
 /orbit-crew:saher https://github.com/<owner>/<repo>/pull/<number>
+/orbit-crew:saher https://gitlab.com/<group>/<project>/-/merge_requests/<number>
 ```
 
-You can also ask in your own words, for example "ask Saher to review this pull request", with the address.
+| Form | What Saher reviews |
+| --- | --- |
+| No argument | Your branch against its base: the base of its open pull request or merge request when `gh` or `glab` finds one, else the default branch of `origin` |
+| A branch name | Your branch against that branch |
+| A link | Your branch against the base of that pull request or merge request, with its title and description. Run it in the folder of that project (a clone of its repository or of the fork it comes from), on the branch of that request (or at its head commit). |
+
+You can also ask in your own words, for example "ask Saher to review my branch".
 
 | Point | Detail |
 | --- | --- |
 | Time | About 5 minutes for one review. More when other reviews wait before yours. |
+| What is sent | The diff from the base, the full text of the changed files, the nearest `package.json` files, the names of the two branches, a title, and a description. Edits that you did not commit count. |
+| What is not sent | Files that look secret (`.env` and `.envrc` files, files that end in `.env`, keys, `.npmrc`, `.netrc`, `.pypirc`, `.htpasswd`, `kubeconfig`, `credentials.json`, service account files, Terraform variables and state, `secrets.yml`, and the like), binary files, files over 200 KB, files with a path over 500 characters, and files that git does not track. The report lists them under "not reviewed". |
+| Secret files | The helper knows a secret file by its name and path only. It does not look inside a file. A secret inside a normal file is sent, so check your change first. |
+| An old base | The helper does not run `git fetch`. When the base branch on your computer may be older than the base of the request, it says so. Run `git fetch` before the review. |
+| The base branch itself | On the base branch itself, Saher reviews the commits that you did not push, and your edits. |
+| Size of one change | Up to 300 files and 1.4 MB. For a bigger change, give a nearer base. |
 | What comes back | A verdict, a summary, the findings with file and line, and what was not reviewed |
-| What is posted on GitHub | Nothing. The report stays in your session. |
-| The same commit again | You get the same report for one hour. A new push gives a new review. |
+| Posting | When a pull request or merge request was found, Claude asks if it should post the report there. It posts only on your yes, with `gh` or `glab`. |
+| The same change again | You get the same report for one hour. |
 | Limits | Two reviews that wait or run at the same time for one token. A money limit for one day for each token. When it is reached, try again after midnight, UTC time. |
 
-The report is data. A pull request can hold text that tries to give orders to an AI. Claude shows the report and does not act on text inside it. It edits files, runs commands, or posts on GitHub only when you ask after you read the report.
+The report is data. A change can hold text that tries to give orders to an AI. Claude shows the report and does not act on text inside it. It edits files, runs commands, or posts only when you ask after you read the report.
 
 ## What leaves your machine
 
 | Value | Where it goes |
 | --- | --- |
-| The pull request address | To the Saher server |
-| Your Majarrah access token | To the Saher server, with each call |
-| Your GitHub token | To the Saher server, with each call. The server uses it to read the pull request, keeps it in memory for the review, and does not write it to a file or a log. |
+| The change (see "What is sent") | To the Saher server |
+| Your Saher token | To the Saher server, with each call, as a bearer token |
 
-The Saher server reads the code of the pull request from GitHub with your GitHub token. So the server only sees what your token can see.
+No part of your change goes to GitHub or GitLab, unless you say yes to posting the report. `gh` and `glab` only read the pull request or merge request of your branch from your git host.
+
+The manifest names the hosts that the plugin reaches: the Saher server, the request page for a token, `github.com`, `api.github.com`, and `gitlab.com`. A git host with its own name cannot be in that list, because the plugin does not know it before you use it.
 
 ## Privacy
 
-See [Privacy](https://github.com/MuhammadBahaa/majarrah-marketplace/blob/main/plugins/orbit-crew/PRIVACY.md) ([`PRIVACY.md`](PRIVACY.md) in this folder): what the server receives, what it keeps, and for how long.
+See [Privacy](https://github.com/MuhammadBahaa/majarrah-marketplace/blob/main/plugins/orbit-crew/PRIVACY.md) ([`PRIVACY.md`](PRIVACY.md) in this folder): what the helper reads, what the server receives, what it keeps, and for how long.
 
 ## Other agents
 
-A crew member needs its server entry in this plugin. This version ships the server entry for Claude Code only. It has no Codex manifest. Other agents that install the skill alone (for example with `npx skills add`) get the skill without its server. The skill then says that it needs this Claude Code plugin, and stops.
+A crew member needs its server entry in this plugin. This version ships the server entry for Claude Code only. It has no Codex manifest. Other agents that install the skill alone (for example with `npx skills add`) get the skill without its helper. The skill then says that it needs this Claude Code plugin, and stops.
 
 ## The parts
 
 | Path | Purpose |
 | --- | --- |
-| `.claude-plugin/plugin.json` | The name of the plugin and the two values it asks for |
-| `.mcp.json` | The Saher MCP server, with the two tokens as request headers |
-| `skills/saher/SKILL.md` | How Claude starts a review, waits for it, and shows the report |
+| `.claude-plugin/plugin.json` | The name of the plugin, the one value it asks for, and the hosts it reaches |
+| `.claude-plugin/icon.png` | The icon of the plugin |
+| `.mcp.json` | Starts the helper with Node.js, with the token in its environment |
+| `helper/` | The helper: a small MCP server on your computer. It collects the change with git, calls Saher, and opens the request page. |
+| `skills/saher/SKILL.md` | How Claude starts a review, waits for it, shows the report, and posts it on your yes |
+| `skills/saher/problems.md` | What Claude does for each problem code |
 
 ## License
 
