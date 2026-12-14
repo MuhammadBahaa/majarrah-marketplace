@@ -1,11 +1,12 @@
 {
   "mcpServers": {
     "saher": {
-      "type": "http",
-      "url": "https://saher.majarrahnexus.io/mcp",
-      "headers": {
-        "Authorization": "Bearer ${user_config.saher_access_token}",
-        "X-GitHub-Token": "${user_config.github_token}"
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/helper/saher-helper.mjs"],
+      "env": {
+        "SAHER_URL": "https://saher.majarrahnexus.io/mcp",
+        "SAHER_TOKEN": "${user_config.saher_access_token}",
+        "SAHER_REQUEST_URL": "https://token-generator.majarrahnexus.io/request/saher"
       }
     }
   }
