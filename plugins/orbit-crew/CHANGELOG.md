@@ -7,6 +7,9 @@
 - A small helper runs on your computer with Node.js 20 or newer. It collects
   the change of your branch with git and sends it to Saher. It works with any
   git repository.
+- When the Saher server does not answer, or its gateway answers 502 or 504,
+  the helper waits 5 seconds and tries one more time. When that try fails
+  too, it says that the server is not reachable.
 - `/orbit-crew:saher` takes no argument, a base branch, or the address of a
   pull request or merge request.
 - Files that look secret, binary files, files over 200 KB, files with a path
