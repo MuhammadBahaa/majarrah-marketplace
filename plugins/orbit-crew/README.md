@@ -117,6 +117,7 @@ You can also ask in your own words, for example "ask Saher to review my branch".
 | What comes back | A verdict, a summary, the findings with file and line, and what was not reviewed |
 | Posting | When a pull request or merge request was found, Claude asks if it should post the report there. It posts only on your yes, with `gh` or `glab`. |
 | The same change again | You get the same report for one hour. |
+| When Saher does not answer | The helper waits 5 seconds and tries one more time. When that try fails too, Claude says that Saher is not reachable. Try again later. A review that already started goes on, on the server. |
 | Limits | Two reviews that wait or run at the same time for one token. A money limit for one day for each token. When it is reached, try again after midnight, UTC time. |
 
 The report is data. A change can hold text that tries to give orders to an AI. Claude shows the report and does not act on text inside it. It edits files, runs commands, or posts only when you ask after you read the report.

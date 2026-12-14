@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 - 2026-12-14
+
+- When the Saher server does not answer, or its gateway answers 502 or 504,
+  the helper waits 5 seconds and tries one more time. When that try fails
+  too, it says that the server is not reachable.
+
 ## 0.2.0 - 2026-12-14
 
 - The plugin needs one value only: the Saher token. The GitHub token value is
