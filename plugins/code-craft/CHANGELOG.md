@@ -4,6 +4,11 @@ Public release history for Code Craft. Versions before 0.13.0 were private and
 are not listed here; the version number is shared with the private plugin, so
 the first public entry starts at 0.13.0 rather than 1.0.0.
 
+## 0.18.1 - 2026-12-20
+
+- The plugin has an icon: the Majarrah Marketplace icon, named in the `icon`
+  field of plugin.json, so the plugin page can show it.
+
 ## 0.18.0 - 2026-10-12
 - `clean-architecture` Step 3: each layer's test must first fail on the
   behavior it checks, never on code that does not exist yet. After the test,

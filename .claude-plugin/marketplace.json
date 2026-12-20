@@ -12,13 +12,13 @@
       "name": "skill-craft",
       "source": "./plugins/skill-craft",
       "description": "Technical review, guided walkthroughs, and a human-attention approval gate for agent skills, slash commands, and plugins \u2014 a fixed 10-dimension safety/severity audit, a clear five-part walkthrough, and a decision layer that says how much a human must read before approving. Custom-agent review and authoring are not included.",
-      "version": "1.3.0"
+      "version": "1.3.1"
     },
     {
       "name": "code-craft",
       "source": "./plugins/code-craft",
       "description": "Two architecture skills. clean-architecture \u2014 Clean Architecture feature implementation for any stack, mobile (Flutter, Android, iOS, React Native), web frontend, backend service, or desktop, with bundled mappings for the four mobile stacks and Node backends and every other stack derived live from the project's own conventions. compose-screen-architecture \u2014 the screen layer for Android Jetpack Compose and Compose Multiplatform, Route/Screen split, state ownership, ViewModel scope and lifetimes, outcomes and restoration, platform UI adapters, KMP versus Android-only placement; everything below the ViewModel hands off to clean-architecture. Project conventions are detected first and always win over either skill's defaults.",
-      "version": "0.18.0"
+      "version": "0.18.1"
     },
     {
       "name": "orbit-crew",

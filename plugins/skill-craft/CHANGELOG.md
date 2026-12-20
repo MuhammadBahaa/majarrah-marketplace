@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 - 2026-12-20
+
+- The plugin has an icon: the Majarrah Marketplace icon, named in the `icon`
+  field of plugin.json, so the plugin page can show it.
+
 ## 1.3.0 - 2026-09-07
 
 Third layer — the approval gate:
