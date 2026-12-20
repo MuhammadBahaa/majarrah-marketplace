@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 - 2026-12-20
+
+- The plugin icon is now the Majarrah Marketplace icon, and plugin.json
+  names it in the `icon` field, so the plugin page can show it.
+
 ## 0.2.1 - 2026-12-14
 
 - When the Saher server does not answer, or its gateway answers 502 or 504,
